@@ -1,5 +1,8 @@
 pub mod duplicates;
 pub mod missing;
+pub mod outliers;
+pub mod stats;
+pub mod types;
 
 use std::path::Path;
 

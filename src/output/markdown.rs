@@ -6,6 +6,9 @@ use anyhow::{Context, Result};
 
 use crate::engine::duplicates::DuplicateReport;
 use crate::engine::missing::MissingReport;
+use crate::engine::outliers::OutlierReport;
+use crate::engine::stats::{ColumnKindStats, StatsReport};
+use crate::engine::types::TypeReport;
 
 /// Resolves the output Markdown report path for a given operation suffix.
 pub fn resolve_report_path(input_csv: &Path, custom_path: Option<&Path>, suffix: &str) -> PathBuf {
@@ -264,6 +267,267 @@ fn write_markdown_file(out_path: &Path, content: &str) -> Result<()> {
         .with_context(|| format!("Failed to write Markdown report to {}", out_path.display()))?;
 
     Ok(())
+}
+
+/// Builds the Markdown report for type inference & mismatches.
+pub fn build_types_markdown(report: &TypeReport) -> String {
+    let mut md = String::new();
+    let _ = writeln!(md, "# TDA Type Check Report\n");
+    let _ = writeln!(md, "- **File:** `{}`", report.file_path.display());
+    let _ = writeln!(
+        md,
+        "- **Shape:** {} rows × {} columns",
+        report.total_rows, report.total_columns
+    );
+    let _ = writeln!(md, "- **Total Mismatches:** {}", report.total_mismatches);
+    let _ = writeln!(md, "- **Runtime:** {:.2?}\n", report.elapsed);
+
+    let _ = writeln!(
+        md,
+        "| # | Column | Inferred Type | Non-Missing | Mismatches | Mismatch % | Sample Mismatches |"
+    );
+    let _ = writeln!(md, "| ---: | --- | --- | ---: | ---: | ---: | --- |");
+    for col in &report.columns {
+        let samples = if col.sample_mismatches.is_empty() {
+            "—".to_string()
+        } else {
+            col.sample_mismatches
+                .iter()
+                .map(|s| format!("r{}: `{}` ({})", s.row_number, escape_md_cell(&s.value), s.detected))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let _ = writeln!(
+            md,
+            "| {} | {} | `{}` | {} | {} | {:.2}% | {} |",
+            col.index + 1,
+            escape_md_cell(&col.name),
+            col.dominant_type,
+            col.non_missing_count,
+            col.mismatch_count,
+            col.mismatch_pct,
+            samples
+        );
+    }
+
+    if !report.mismatch_rows.is_empty() {
+        let _ = writeln!(md, "\n## Mismatch Rows Detail\n");
+        let _ = write!(md, "| Row # |");
+        for h in &report.headers {
+            let _ = write!(md, " {} |", escape_md_cell(h));
+        }
+        let _ = writeln!(md);
+        let _ = write!(md, "| ---: |");
+        for _ in &report.headers {
+            let _ = write!(md, " --- |");
+        }
+        let _ = writeln!(md);
+        for row in &report.mismatch_rows {
+            let _ = write!(md, "| {} |", row.row_number);
+            for cell in &row.cells {
+                if cell.is_mismatch {
+                    let _ = write!(md, " 🟥 **{}** |", escape_md_cell(cell.value.trim()));
+                } else {
+                    let _ = write!(md, " {} |", escape_md_cell(&cell.value));
+                }
+            }
+            let _ = writeln!(md);
+        }
+    }
+    md
+}
+
+pub fn write_types_markdown_report(
+    report: &TypeReport,
+    custom_path: Option<&Path>,
+) -> Result<PathBuf> {
+    let out_path = resolve_report_path(&report.file_path, custom_path, "types");
+    write_markdown_file(&out_path, &build_types_markdown(report))?;
+    Ok(out_path)
+}
+
+/// Builds the Markdown report for numeric outlier detection.
+pub fn build_outliers_markdown(report: &OutlierReport) -> String {
+    let mut md = String::new();
+    let _ = writeln!(md, "# TDA Outlier Check Report\n");
+    let _ = writeln!(md, "- **File:** `{}`", report.file_path.display());
+    let _ = writeln!(
+        md,
+        "- **Numeric Columns Checked:** {}",
+        report.numeric_columns_checked
+    );
+    let _ = writeln!(md, "- **Total Outliers:** {}", report.total_outliers);
+    let _ = writeln!(md, "- **Runtime:** {:.2?}\n", report.elapsed);
+
+    if report.columns.is_empty() {
+        let _ = writeln!(md, "No numeric columns with enough values (>= 4) found.");
+        return md;
+    }
+
+    let _ = writeln!(
+        md,
+        "| # | Column | Method | Valid Nums | Fence Range | Outliers | Sample Outliers |"
+    );
+    let _ = writeln!(md, "| ---: | --- | --- | ---: | --- | ---: | --- |");
+    for col in &report.columns {
+        let samples = if col.sample_rows.is_empty() {
+            "—".to_string()
+        } else {
+            col.sample_rows
+                .iter()
+                .map(|(r, v)| format!("r{r}: {v}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let _ = writeln!(
+            md,
+            "| {} | {} | {} | {} | [{:.2}, {:.2}] | {} | {} |",
+            col.index + 1,
+            escape_md_cell(&col.name),
+            col.method,
+            col.numeric_count,
+            col.lower_fence,
+            col.upper_fence,
+            col.outlier_count,
+            samples
+        );
+    }
+
+    if !report.outlier_rows.is_empty() {
+        let _ = writeln!(md, "\n## Outlier Rows Detail\n");
+        let _ = write!(md, "| Row # |");
+        for h in &report.headers {
+            let _ = write!(md, " {} |", escape_md_cell(h));
+        }
+        let _ = writeln!(md);
+        let _ = write!(md, "| ---: |");
+        for _ in &report.headers {
+            let _ = write!(md, " --- |");
+        }
+        let _ = writeln!(md);
+        for row in &report.outlier_rows {
+            let _ = write!(md, "| {} |", row.row_number);
+            for cell in &row.cells {
+                if cell.is_outlier {
+                    let _ = write!(md, " 🟥 **{}** |", escape_md_cell(cell.value.trim()));
+                } else {
+                    let _ = write!(md, " {} |", escape_md_cell(&cell.value));
+                }
+            }
+            let _ = writeln!(md);
+        }
+    }
+    md
+}
+
+pub fn write_outliers_markdown_report(
+    report: &OutlierReport,
+    custom_path: Option<&Path>,
+) -> Result<PathBuf> {
+    let out_path = resolve_report_path(&report.file_path, custom_path, "outliers");
+    write_markdown_file(&out_path, &build_outliers_markdown(report))?;
+    Ok(out_path)
+}
+
+/// Builds the Markdown report for per-column summary statistics.
+pub fn build_stats_markdown(report: &StatsReport) -> String {
+    let mut md = String::new();
+    let _ = writeln!(md, "# TDA Column Statistics Report\n");
+    let _ = writeln!(md, "- **File:** `{}`", report.file_path.display());
+    let _ = writeln!(
+        md,
+        "- **Shape:** {} rows × {} columns",
+        report.total_rows, report.total_columns
+    );
+    let _ = writeln!(md, "- **Runtime:** {:.2?}\n", report.elapsed);
+
+    let _ = writeln!(
+        md,
+        "| # | Column | Kind | Valid | Missing | Unique | Min / Top | Max / Avg Len | Mean / Median / StdDev |"
+    );
+    let _ = writeln!(
+        md,
+        "| ---: | --- | --- | ---: | ---: | ---: | --- | --- | --- |"
+    );
+    for col in &report.columns {
+        match &col.kind {
+            ColumnKindStats::Numeric {
+                min,
+                max,
+                mean,
+                median,
+                std_dev,
+            } => {
+                let _ = writeln!(
+                    md,
+                    "| {} | {} | Numeric | {} | {} | {} | {:.2} | {:.2} | {:.2} / {:.2} / {:.2} |",
+                    col.index + 1,
+                    escape_md_cell(&col.name),
+                    col.non_missing_count,
+                    col.missing_count,
+                    col.unique_count,
+                    min,
+                    max,
+                    mean,
+                    median,
+                    std_dev
+                );
+            }
+            ColumnKindStats::Text {
+                top_value,
+                top_count,
+                avg_len,
+            } => {
+                let _ = writeln!(
+                    md,
+                    "| {} | {} | Text | {} | {} | {} | {} ({}) | len {:.1} | — |",
+                    col.index + 1,
+                    escape_md_cell(&col.name),
+                    col.non_missing_count,
+                    col.missing_count,
+                    col.unique_count,
+                    escape_md_cell(top_value),
+                    top_count,
+                    avg_len
+                );
+            }
+        }
+    }
+    md
+}
+
+pub fn write_stats_markdown_report(
+    report: &StatsReport,
+    custom_path: Option<&Path>,
+) -> Result<PathBuf> {
+    let out_path = resolve_report_path(&report.file_path, custom_path, "stats");
+    write_markdown_file(&out_path, &build_stats_markdown(report))?;
+    Ok(out_path)
+}
+
+/// Writes a combined Markdown report for `--operation all`.
+pub fn write_all_markdown_report(
+    missing: &MissingReport,
+    duplicates: &DuplicateReport,
+    types: &TypeReport,
+    outliers: &OutlierReport,
+    stats: &StatsReport,
+    custom_path: Option<&Path>,
+) -> Result<PathBuf> {
+    let out_path = resolve_report_path(&missing.file_path, custom_path, "all");
+    let mut combined = String::new();
+    combined.push_str("# TDA Full Audit Report\n\n");
+    combined.push_str(&build_missing_markdown(missing));
+    combined.push_str("\n---\n\n");
+    combined.push_str(&build_duplicates_markdown(duplicates));
+    combined.push_str("\n---\n\n");
+    combined.push_str(&build_types_markdown(types));
+    combined.push_str("\n---\n\n");
+    combined.push_str(&build_outliers_markdown(outliers));
+    combined.push_str("\n---\n\n");
+    combined.push_str(&build_stats_markdown(stats));
+    write_markdown_file(&out_path, &combined)?;
+    Ok(out_path)
 }
 
 #[cfg(test)]

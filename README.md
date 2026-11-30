@@ -11,6 +11,14 @@ A fast, colorful, parallel CLI engine written in **Rust** for inspecting CSV dat
 - **Duplicate ID Detection (`--operation duplicates`)**:
   - Checks for duplicate rows sharing the same ID/key column (`--key <COLUMN>`, auto-detecting `id` or falling back to the first column).
   - Shows duplicate ID groups, occurrence counts, extra copies, row numbers, and a **Duplicate Rows Preview** with duplicate IDs highlighted in red.
+- **Type Inference & Mismatch Detection (`--operation types`)**:
+  - Infers each column's dominant type (`int`, `float`, `bool`, `date`, `string`) and flags mismatched cells in red.
+- **Outlier Detection (`--operation outliers`)**:
+  - Detects extreme numeric values using IQR (`1.5×`) with Z-score (`3σ`) fallback, highlighting offending rows in red.
+- **Column Statistics (`--operation stats`)**:
+  - Computes per-column `min`, `max`, `mean`, `median`, `std_dev`, unique counts, and top frequent text values.
+- **Full Audit (`--operation all`)**:
+  - Runs `missing`, `duplicates`, `types`, `outliers`, and `stats` in one pass with a unified **Dataset Health Score**.
 - **Spinning Progress Indicators (`indicatif`)**: Braille spinner during CSV loading and a spinner + progress bar during parallel analysis.
 - **Markdown Report Export (`--report true`)**: Generates structured `.md` reports containing summary metrics, column/group tables, and full row-level details.
 
@@ -60,7 +68,7 @@ tda check --path examples/dummy_mixed.csv --operation duplicates --key email --r
 | Flag | Short | Description |
 | --- | --- | --- |
 | `--path <FILE>` | `-p` | Path to the CSV file to analyze |
-| `--operation <OP>` | `-o` | Operation to run: `missing` or `duplicates` |
+| `--operation <OP>` | `-o` | Operation to run: `missing`, `duplicates`, `types`, `outliers`, `stats`, or `all` |
 | `--key <COLUMN>` | `-k` | Key/ID column for `duplicates` (defaults to `id` or column 1) |
 | `--report [BOOL]` | | Generate a Markdown (`.md`) report (`--report` or `--report true`) |
 | `--report-path <FILE>` | | Custom output path for the Markdown report |

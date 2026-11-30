@@ -64,4 +64,12 @@ pub enum Operation {
     Missing,
     /// Detect duplicate rows sharing the same ID/key column
     Duplicates,
+    /// Infer column data types and flag type mismatches
+    Types,
+    /// Detect numeric outliers using IQR / Z-score
+    Outliers,
+    /// Compute per-column summary statistics (min, max, mean, median, std dev, unique)
+    Stats,
+    /// Run all checks (missing, duplicates, types, outliers, stats) with a health score
+    All,
 }
