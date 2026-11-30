@@ -1,0 +1,14 @@
+[package]
+name = "tda"
+version = "0.1.0"
+edition = "2024"
+description = "Tabular Data Analyzer (TDA) — fast parallel CLI engine for inspecting tabular datasets"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+colored = "3"
+comfy-table = "7"
+csv = "1"
+indicatif = "0.17"
+rayon = "1"

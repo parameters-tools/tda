@@ -1,0 +1,10 @@
+id,name,email,department
+101,Alice Johnson,alice@example.com,Engineering
+102,Bob Smith,bob@example.com,Marketing
+101,Alice J.,alice.j@example.com,Engineering
+103,Charlie Lee,charlie@example.com,Sales
+104,Diana Prince,diana@example.com,Research
+102,Bob S.,bob.smith@example.com,Marketing
+105,Eve Adams,eve@example.com,Sales
+101,Alice Johnson (Dup),alice@example.com,Engineering
+,Unknown User,unknown@example.com,Support

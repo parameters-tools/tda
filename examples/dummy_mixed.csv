@@ -1,0 +1,13 @@
+id,name,email,age,department,salary
+101,Alice Johnson,alice@example.com,29,Engineering,125000
+102,Bob Smith,,34,Engineering,118000
+101,Alice Johnson,alice.j@example.com,NA,Engineering,
+103,Charlie Lee,charlie@example.com,31,NULL,132000
+104,,eve@example.com,27,Sales,95000
+105,Frank Miller,N/A,45,Engineering,140000
+104,Eve Adams,eve.adams@example.com,None,Sales,NaN
+106,Grace Hopper,grace@example.com,52,Research,155000
+101,Alice J.,alice@example.com,29,Engineering,125000
+,Unknown User,,38,nil,110000
+107,Ivy Chen,ivy@example.com,26,Marketing,
+108,Jack Ryan,jack@example.com,41,,105000
